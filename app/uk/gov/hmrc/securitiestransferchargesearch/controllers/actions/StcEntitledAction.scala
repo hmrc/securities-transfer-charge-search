@@ -63,8 +63,9 @@ class StcEntitledAction @Inject()(
         }
 
   private def isEntitled(enrolments: Enrolments, stcId: String): Boolean =
-    enrolments
-      .getEnrolment(appConfig.stcEnrolmentKey)
-      .filter(_.isActivated)
-      .flatMap(_.getIdentifier(appConfig.stcEnrolmentIdentifier))
-      .exists(_.value == stcId)
+    // A caller can hold several STC enrolments (one per STC ID), so look at all of them, not just the first.
+    enrolments.enrolments.exists { enrolment =>
+      enrolment.key == appConfig.stcEnrolmentKey &&
+        enrolment.isActivated &&
+        enrolment.getIdentifier(appConfig.stcEnrolmentIdentifier).exists(_.value == stcId)
+    }

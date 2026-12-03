@@ -19,7 +19,8 @@ package uk.gov.hmrc.securitiestransferchargesearch.controllers
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.stream.Materializer
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{verifyNoInteractions, when}
+import org.mockito.Mockito.{reset, verifyNoInteractions, when}
+import org.scalatest.BeforeAndAfterEach
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -41,12 +42,17 @@ import uk.gov.hmrc.securitiestransferchargesearch.services.DashboardService
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.{ExecutionContext, Future}
 
-class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSugar with ScalaFutures {
+class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSugar with ScalaFutures with BeforeAndAfterEach {
 
   private implicit val system: ActorSystem = ActorSystem("DashboardControllerSpec")
   private implicit val materializer: Materializer = Materializer.matFromSystem
 
   private val mockDashboardService = mock[DashboardService]
+
+  override def beforeEach(): Unit = {
+    super.beforeEach()
+    reset(mockDashboardService)
+  }
   private val cc = Helpers.stubControllerComponents()
   
   private val appConfig = new AppConfig(Configuration.from(Map(
@@ -112,6 +118,26 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
     "return 403 Forbidden when the caller has no STC enrolment" in {
       val result = controllerFor(authConnectorFor(Future.successful(Enrolments(Set.empty))))
         .getRecentTransactions(stcId)(FakeRequest())
+
+      status(result) shouldBe FORBIDDEN
+    }
+
+    "return 200 OK when the caller holds several STC enrolments and the requested one is among them" in {
+      when(mockDashboardService.getRecentTransactions(any()))
+        .thenReturn(Future.successful(sampleResponse))
+
+      // Every ordering of the enrolments must work, so try the requested ID in each position.
+      Seq(Seq(stcId, "XASTC0000000001", "XASTC0000000002"), Seq("XASTC0000000001", stcId, "XASTC0000000002"), Seq("XASTC0000000001", "XASTC0000000002", stcId)).foreach { ids =>
+        val enrolments = Enrolments(ids.map(id => Enrolment("HMRC-STC-ORG", Seq(EnrolmentIdentifier("STCID", id)), "Activated")).toSet)
+        val result = controllerFor(authConnectorFor(Future.successful(enrolments))).getRecentTransactions(stcId)(FakeRequest())
+
+        status(result) shouldBe OK
+      }
+    }
+
+    "return 403 Forbidden when the caller holds several STC enrolments and none is the requested one" in {
+      val enrolments = Enrolments(Seq("XASTC0000000001", "XASTC0000000002").map(id => Enrolment("HMRC-STC-ORG", Seq(EnrolmentIdentifier("STCID", id)), "Activated")).toSet)
+      val result = controllerFor(authConnectorFor(Future.successful(enrolments))).getRecentTransactions(stcId)(FakeRequest())
 
       status(result) shouldBe FORBIDDEN
     }
