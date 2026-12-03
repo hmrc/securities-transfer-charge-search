@@ -18,8 +18,8 @@ package uk.gov.hmrc.securitiestransferchargesearch.controllers
 
 import play.api.libs.json.Json
 import play.api.mvc.{Action, AnyContent, ControllerComponents}
-import uk.gov.hmrc.auth.core.{AuthConnector, AuthorisationException, AuthorisedFunctions}
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
+import uk.gov.hmrc.securitiestransferchargesearch.controllers.actions.StcEntitledAction
 import uk.gov.hmrc.securitiestransferchargesearch.services.DashboardService
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.ExecutionContext
@@ -28,51 +28,30 @@ import scala.concurrent.ExecutionContext
 class DashboardController @Inject()(
                                      cc: ControllerComponents,
                                      dashboardService: DashboardService,
-                                     val authConnector: AuthConnector
-                                   )(implicit ec: ExecutionContext) extends BackendController(cc) with AuthorisedFunctions {
+                                     stcEntitledAction: StcEntitledAction
+                                   )(implicit ec: ExecutionContext) extends BackendController(cc) {
 
-  def getRecentTransactions(stcId: String): Action[AnyContent] = Action.async { implicit request =>
-    authorised() {
-      dashboardService.getRecentTransactions(stcId).map { transactions =>
-        Ok(Json.toJson(transactions))
-      }
-    }.recover(handleErrors)
+  def getRecentTransactions(stcId: String): Action[AnyContent] = stcEntitledAction(stcId).async { _ =>
+    dashboardService.getRecentTransactions(stcId).map(transactions => Ok(Json.toJson(transactions))).recover(handleErrors)
   }
 
-  def getReadyToPayTransactions(stcId: String): Action[AnyContent] = Action.async { implicit request =>
-    authorised() {
-      dashboardService.getReadyToPayTransactions(stcId).map { transactions =>
-        Ok(Json.toJson(transactions))
-      }
-    }.recover(handleErrors)
+  def getReadyToPayTransactions(stcId: String): Action[AnyContent] = stcEntitledAction(stcId).async { _ =>
+    dashboardService.getReadyToPayTransactions(stcId).map(transactions => Ok(Json.toJson(transactions))).recover(handleErrors)
   }
 
-  def getOverdueTransactions(stcId: String): Action[AnyContent] = Action.async { implicit request =>
-    authorised() {
-      dashboardService.getOverdueTransactions(stcId).map { transactions =>
-        Ok(Json.toJson(transactions))
-      }
-    }.recover(handleErrors)
+  def getOverdueTransactions(stcId: String): Action[AnyContent] = stcEntitledAction(stcId).async { _ =>
+    dashboardService.getOverdueTransactions(stcId).map(transactions => Ok(Json.toJson(transactions))).recover(handleErrors)
   }
 
-  def getContingentTransactions(stcId: String): Action[AnyContent] = Action.async { implicit request =>
-    authorised() {
-      dashboardService.getContingentTransactions(stcId).map { transactions =>
-        Ok(Json.toJson(transactions))
-      }
-    }.recover(handleErrors)
+  def getContingentTransactions(stcId: String): Action[AnyContent] = stcEntitledAction(stcId).async { _ =>
+    dashboardService.getContingentTransactions(stcId).map(transactions => Ok(Json.toJson(transactions))).recover(handleErrors)
   }
 
-  def getSubmissionSummary(stcId: String, submissionId: String): Action[AnyContent] = Action.async { implicit request =>
-    authorised() {
-      dashboardService.getSubmissionSummary(stcId, submissionId).map { transactions =>
-        Ok(Json.toJson(transactions))
-      }
-    }.recover(handleErrors)
+  def getSubmissionSummary(stcId: String, submissionId: String): Action[AnyContent] = stcEntitledAction(stcId).async { _ =>
+    dashboardService.getSubmissionSummary(stcId, submissionId).map(transactions => Ok(Json.toJson(transactions))).recover(handleErrors)
   }
 
   private def handleErrors: PartialFunction[Throwable, play.api.mvc.Result] = {
-    case _: AuthorisationException => Unauthorized(Json.obj("error" -> "User is not authorised"))
     case e: Exception              => InternalServerError(Json.obj("error" -> e.getMessage))
   }
 }

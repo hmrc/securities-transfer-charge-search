@@ -16,20 +16,25 @@
 
 package uk.gov.hmrc.securitiestransferchargesearch.controllers
 
+import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.stream.Materializer
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.when
+import org.mockito.Mockito.{verifyNoInteractions, when}
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.mockito.MockitoSugar
+import play.api.Configuration
 import play.api.libs.json.{JsValue, Json}
-import play.api.mvc.Result
+import play.api.mvc.{BodyParsers, Result}
 import play.api.test.Helpers.*
 import play.api.test.{FakeRequest, Helpers}
-import uk.gov.hmrc.auth.core.{AuthConnector, MissingBearerToken}
+import uk.gov.hmrc.auth.core.{AuthConnector, Enrolment, EnrolmentIdentifier, Enrolments, MissingBearerToken}
 import uk.gov.hmrc.auth.core.authorise.Predicate
 import uk.gov.hmrc.auth.core.retrieve.Retrieval
 import uk.gov.hmrc.http.HeaderCarrier
+import uk.gov.hmrc.securitiestransferchargesearch.config.AppConfig
+import uk.gov.hmrc.securitiestransferchargesearch.controllers.actions.StcEntitledAction
 import uk.gov.hmrc.securitiestransferchargesearch.models.*
 import uk.gov.hmrc.securitiestransferchargesearch.services.DashboardService
 
@@ -38,21 +43,33 @@ import scala.concurrent.{ExecutionContext, Future}
 
 class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSugar with ScalaFutures {
 
+  private implicit val system: ActorSystem = ActorSystem("DashboardControllerSpec")
+  private implicit val materializer: Materializer = Materializer.matFromSystem
+
   private val mockDashboardService = mock[DashboardService]
   private val cc = Helpers.stubControllerComponents()
   
-  private val stubAuthConnector = new AuthConnector {
+  private val appConfig = new AppConfig(Configuration.from(Map(
+    "appName" -> "securities-transfer-charge-search",
+    "microservice.services.etmp.url" -> "http://localhost",
+    "microservice.search.recent-submissions.number-of-months" -> 18,
+    "auth.stc-enrolment.key" -> "HMRC-STC-ORG",
+    "auth.stc-enrolment.identifier" -> "STCID"
+  )))
+
+  private def stcEnrolments(stcId: String, state: String = "Activated"): Enrolments =
+    Enrolments(Set(Enrolment("HMRC-STC-ORG", Seq(EnrolmentIdentifier("STCID", stcId)), state)))
+
+  private def authConnectorFor(result: => Future[Enrolments]) = new AuthConnector {
     override def authorise[A](predicate: Predicate, retrieval: Retrieval[A])(implicit hc: HeaderCarrier, ec: ExecutionContext): Future[A] =
-      Future.successful(().asInstanceOf[A])
-  }
-  
-  private val failingAuthConnector = new AuthConnector {
-    override def authorise[A](predicate: Predicate, retrieval: Retrieval[A])(implicit hc: HeaderCarrier, ec: ExecutionContext): Future[A] =
-      Future.failed(MissingBearerToken("Bearer token not supplied"))
+      result.asInstanceOf[Future[A]]
   }
 
-  private val controller = new DashboardController(cc, mockDashboardService, stubAuthConnector)
-  private val unauthorisedController = new DashboardController(cc, mockDashboardService, failingAuthConnector)
+  private def controllerFor(auth: AuthConnector) =
+    new DashboardController(cc, mockDashboardService, new StcEntitledAction(auth, appConfig, new BodyParsers.Default(Helpers.stubPlayBodyParsers)))
+
+  private val controller = controllerFor(authConnectorFor(Future.successful(stcEnrolments("XASTC0012345678"))))
+  private val unauthorisedController = controllerFor(authConnectorFor(Future.failed(MissingBearerToken("Bearer token not supplied"))))
 
   private val stcId = "XASTC0012345678"
   private val testSubmissionId = "STC-123456789"
@@ -74,6 +91,42 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
 
       status(result) shouldBe UNAUTHORIZED
       (contentAsJson(result) \ "error").as[String] shouldBe "User is not authorised"
+    }
+
+    "return 403 Forbidden without calling the service when the caller is entitled to a different STC ID" in {
+      val result = controllerFor(authConnectorFor(Future.successful(stcEnrolments("XASTC0000000000"))))
+        .getRecentTransactions(stcId)(FakeRequest())
+
+      status(result) shouldBe FORBIDDEN
+      (contentAsJson(result) \ "error").as[String] shouldBe "not entitled to the requested STC ID"
+      verifyNoInteractions(mockDashboardService)
+    }
+
+    "return 403 Forbidden when the STC enrolment is not activated" in {
+      val result = controllerFor(authConnectorFor(Future.successful(stcEnrolments(stcId, "Inactive"))))
+        .getRecentTransactions(stcId)(FakeRequest())
+
+      status(result) shouldBe FORBIDDEN
+    }
+
+    "return 403 Forbidden when the caller has no STC enrolment" in {
+      val result = controllerFor(authConnectorFor(Future.successful(Enrolments(Set.empty))))
+        .getRecentTransactions(stcId)(FakeRequest())
+
+      status(result) shouldBe FORBIDDEN
+    }
+
+    "check entitlement on every endpoint" in {
+      val other = controllerFor(authConnectorFor(Future.successful(stcEnrolments("XASTC0000000000"))))
+
+      Seq(
+        other.getRecentTransactions(stcId)(FakeRequest()),
+        other.getReadyToPayTransactions(stcId)(FakeRequest()),
+        other.getOverdueTransactions(stcId)(FakeRequest()),
+        other.getContingentTransactions(stcId)(FakeRequest()),
+        other.getSubmissionSummary(stcId, testSubmissionId)(FakeRequest())
+      ).foreach(result => status(result) shouldBe FORBIDDEN)
+      verifyNoInteractions(mockDashboardService)
     }
 
     "getRecentTransactions" must {
