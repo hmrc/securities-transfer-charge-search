@@ -26,7 +26,7 @@ class AppConfig @Inject()(config: Configuration):
 
   val etmpBaseUrl: String = config.get[String]("microservice.services.etmp.url")
 
-  val numberOfMonthsInRecentSubmissions = config.get[Int]("microservice.search.recent-submissions.number-of-months")
+  val numberOfMonthsInRecentSubmissions: Int = config.get[Int]("microservice.search.recent-submissions.number-of-months")
 
   // The enrolment that entitles a caller to an STC ID
   val stcEnrolmentKey: String = config.get[String]("auth.stc-enrolment.key")

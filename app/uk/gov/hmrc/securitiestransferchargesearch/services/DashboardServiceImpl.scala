@@ -25,7 +25,6 @@ import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse, StringContextOps}
 import uk.gov.hmrc.securitiestransferchargesearch.config.AppConfig
 import uk.gov.hmrc.securitiestransferchargesearch.models.*
 import uk.gov.hmrc.securitiestransferchargesearch.services.DashboardService.P1Parameters
-import uk.gov.hmrc.securitiestransferchargesearch.services.DashboardService.P1Parameters.submissionDateRange
 
 import java.time.format.DateTimeFormatter
 import java.time.{LocalDate, ZoneOffset, ZonedDateTime}
@@ -46,35 +45,34 @@ class DashboardServiceImpl @Inject()(
   private val etmpDateFormatter = DateTimeFormatter.ofPattern("yyyyMMdd")
 
   private[services] def recentSubmissionsDateRange(): String =
+    val today = LocalDate.now(ZoneOffset.UTC)
     List(
-      LocalDate.now().minusMonths(appConfig.numberOfMonthsInRecentSubmissions),
-      LocalDate.now()
+      today.minusMonths(appConfig.numberOfMonthsInRecentSubmissions),
+      today
     ).map(_.format(etmpDateFormatter))
       .mkString("-")
 
-  override def getRecentTransactions(stcId: String): Future[EtmpTransactionSummaryResponse] = {
+  override def getRecentTransactions(stcId: String)(using HeaderCarrier): Future[EtmpTransactionSummaryResponse] = {
     callEtmpApi(stcId, p1 = submissionDateRange.toString, v1 = recentSubmissionsDateRange())
   }
 
-  override def getReadyToPayTransactions(stcId: String): Future[EtmpTransactionSummaryResponse] = {
+  override def getReadyToPayTransactions(stcId: String)(using HeaderCarrier): Future[EtmpTransactionSummaryResponse] = {
     callEtmpApi(stcId, p1 = utrn.toString, v1 = unpaid.toString)
   }
 
-  override def getOverdueTransactions(stcId: String): Future[EtmpTransactionSummaryResponse] = {
+  override def getOverdueTransactions(stcId: String)(using HeaderCarrier): Future[EtmpTransactionSummaryResponse] = {
     callEtmpApi(stcId, p1 = utrn.toString, v1 = overdue.toString)
   }
 
-  override def getContingentTransactions(stcId: String): Future[EtmpTransactionSummaryResponse] = {
+  override def getContingentTransactions(stcId: String)(using HeaderCarrier): Future[EtmpTransactionSummaryResponse] = {
     callEtmpApi(stcId, p1 = utrn.toString, v1 = contingent.toString)
   }
 
-  override def getSubmissionSummary(stcId: String, submissionId: String): Future[EtmpTransactionSummaryResponse] =
+  override def getSubmissionSummary(stcId: String, submissionId: String)(using HeaderCarrier): Future[EtmpTransactionSummaryResponse] =
     callEtmpApi(stcId, p1 = P1Parameters.submissionId.toString, v1 = submissionId)
 
-  private def callEtmpApi(stcId: String, p1: String, v1: String): Future[EtmpTransactionSummaryResponse] = {
-    implicit val hc: HeaderCarrier = HeaderCarrier()
-
-    val url = url"$baseUrl/RESTAdapter/stc/transaction/summary/$stcId?p1=$p1&v1=$v1"
+  private def callEtmpApi(stcId: String, p1: String, v1: String)(using HeaderCarrier): Future[EtmpTransactionSummaryResponse] = {
+    val url = url"$baseUrl/RESTAdapter/stc/transaction-summary/$stcId?p1=$p1&v1=$v1"
 
     val correlationId = UUID.randomUUID().toString
     val receiptDate = ZonedDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'"))
@@ -87,7 +85,7 @@ class DashboardServiceImpl @Inject()(
     )
 
     httpClient.get(url)
-      .setHeader(etmpHeaders: _*)
+      .setHeader(etmpHeaders*)
       .execute[HttpResponse]
       .flatMap {
         case resp if resp.status == OK =>

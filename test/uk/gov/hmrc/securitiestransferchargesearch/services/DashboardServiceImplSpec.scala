@@ -80,7 +80,7 @@ class DashboardServiceImplSpec
 
   private def stubEtmpResponse(p1: String, v1: String, responseBody: String = emptyEtmpResponse): Unit = {
     stubFor(
-      get(urlEqualTo(s"/RESTAdapter/stc/transaction/summary/$stcId?p1=$p1&v1=$v1"))
+      get(urlEqualTo(s"/RESTAdapter/stc/transaction-summary/$stcId?p1=$p1&v1=$v1"))
         .withHeader("X-Originating-System", equalTo("MDTP-STC"))
         .withHeader("X-Transmitting-System", equalTo("HIP"))
         .withHeader("X-Receipt-Date", matching(".*Z$"))
@@ -104,7 +104,7 @@ class DashboardServiceImplSpec
       val result = service.getRecentTransactions(stcId).futureValue
       result.success.transactionsCount shouldBe 0
 
-      wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction/summary/$stcId?p1=submissionDateRange&v1=$dateRange")))
+      wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction-summary/$stcId?p1=submissionDateRange&v1=$dateRange")))
     }
 
     "getReadyToPayTransactions must pass p1=utrn and v1=unpaid" in {
@@ -115,7 +115,7 @@ class DashboardServiceImplSpec
       val result = service.getReadyToPayTransactions(stcId).futureValue
       result.success.transactionsCount shouldBe 0
 
-      wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction/summary/$stcId?p1=utrn&v1=unpaid")))
+      wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction-summary/$stcId?p1=utrn&v1=unpaid")))
     }
 
     "getOverdueTransactions must pass p1=utrn and v1=overdue" in {
@@ -126,7 +126,7 @@ class DashboardServiceImplSpec
       val result = service.getOverdueTransactions(stcId).futureValue
       result.success.transactionsCount shouldBe 0
 
-      wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction/summary/$stcId?p1=utrn&v1=overdue")))
+      wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction-summary/$stcId?p1=utrn&v1=overdue")))
     }
 
     "getContingentTransactions must pass p1=utrn and v1=contingent" in {
@@ -137,7 +137,34 @@ class DashboardServiceImplSpec
       val result = service.getContingentTransactions(stcId).futureValue
       result.success.transactionsCount shouldBe 0
 
-      wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction/summary/$stcId?p1=utrn&v1=contingent")))
+      wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction-summary/$stcId?p1=utrn&v1=contingent")))
+    }
+
+    "getSubmissionSummary must pass p1=submissionId and v1=[submissionId]" in {
+      when(mockAppConfig.etmpBaseUrl).thenReturn(s"http://localhost:${wireMockServer.port()}")
+
+      stubEtmpResponse(p1 = "submissionId", v1 = "STC-123456789")
+
+      val result = service.getSubmissionSummary(stcId, "STC-123456789").futureValue
+      result.success.transactionsCount shouldBe 0
+
+      wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction-summary/$stcId?p1=submissionId&v1=STC-123456789")))
+    }
+
+    "fail when ETMP returns a non-200 response" in {
+      when(mockAppConfig.etmpBaseUrl).thenReturn(s"http://localhost:${wireMockServer.port()}")
+      stubFor(get(urlPathMatching(".*")).willReturn(aResponse().withStatus(INTERNAL_SERVER_ERROR)))
+
+      val error = service.getReadyToPayTransactions(stcId).failed.futureValue
+      error.getMessage should include("500")
+    }
+
+    "fail when ETMP returns 200 with JSON that cannot be parsed" in {
+      when(mockAppConfig.etmpBaseUrl).thenReturn(s"http://localhost:${wireMockServer.port()}")
+      stubEtmpResponse(p1 = "utrn", v1 = "unpaid", responseBody = """{"unexpected": true}""")
+
+      val error = service.getReadyToPayTransactions(stcId).failed.futureValue
+      error.getMessage should include("could not parse")
     }
 
     "correctly parse a populated raw ETMP response" in {

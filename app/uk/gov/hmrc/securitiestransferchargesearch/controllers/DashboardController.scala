@@ -16,42 +16,51 @@
 
 package uk.gov.hmrc.securitiestransferchargesearch.controllers
 
-import play.api.libs.json.Json
-import play.api.mvc.{Action, AnyContent, ControllerComponents}
+import play.api.Logging
+import play.api.libs.json.{Json, Writes}
+import play.api.mvc.{Action, AnyContent, ControllerComponents, Result}
+import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
+import uk.gov.hmrc.play.http.HeaderCarrierConverter
 import uk.gov.hmrc.securitiestransferchargesearch.controllers.actions.StcEntitledAction
+import uk.gov.hmrc.securitiestransferchargesearch.models.EtmpTransactionSummaryResponse
 import uk.gov.hmrc.securitiestransferchargesearch.services.DashboardService
+
 import javax.inject.{Inject, Singleton}
-import scala.concurrent.ExecutionContext
+import scala.concurrent.{ExecutionContext, Future}
 
 @Singleton
 class DashboardController @Inject()(
-                                     cc: ControllerComponents,
-                                     dashboardService: DashboardService,
-                                     stcEntitledAction: StcEntitledAction
-                                   )(implicit ec: ExecutionContext) extends BackendController(cc) {
+  cc: ControllerComponents,
+  dashboardService: DashboardService,
+  stcEntitledAction: StcEntitledAction
+)(implicit ec: ExecutionContext) extends BackendController(cc) with Logging:
 
-  def getRecentTransactions(stcId: String): Action[AnyContent] = stcEntitledAction(stcId).async { _ =>
-    dashboardService.getRecentTransactions(stcId).map(transactions => Ok(Json.toJson(transactions))).recover(handleErrors)
-  }
+  def getRecentTransactions(stcId: String): Action[AnyContent] =
+    entitled(stcId)(dashboardService.getRecentTransactions(stcId))
 
-  def getReadyToPayTransactions(stcId: String): Action[AnyContent] = stcEntitledAction(stcId).async { _ =>
-    dashboardService.getReadyToPayTransactions(stcId).map(transactions => Ok(Json.toJson(transactions))).recover(handleErrors)
-  }
+  def getReadyToPayTransactions(stcId: String): Action[AnyContent] =
+    entitled(stcId)(dashboardService.getReadyToPayTransactions(stcId))
 
-  def getOverdueTransactions(stcId: String): Action[AnyContent] = stcEntitledAction(stcId).async { _ =>
-    dashboardService.getOverdueTransactions(stcId).map(transactions => Ok(Json.toJson(transactions))).recover(handleErrors)
-  }
+  def getOverdueTransactions(stcId: String): Action[AnyContent] =
+    entitled(stcId)(dashboardService.getOverdueTransactions(stcId))
 
-  def getContingentTransactions(stcId: String): Action[AnyContent] = stcEntitledAction(stcId).async { _ =>
-    dashboardService.getContingentTransactions(stcId).map(transactions => Ok(Json.toJson(transactions))).recover(handleErrors)
-  }
+  def getContingentTransactions(stcId: String): Action[AnyContent] =
+    entitled(stcId)(dashboardService.getContingentTransactions(stcId))
 
-  def getSubmissionSummary(stcId: String, submissionId: String): Action[AnyContent] = stcEntitledAction(stcId).async { _ =>
-    dashboardService.getSubmissionSummary(stcId, submissionId).map(transactions => Ok(Json.toJson(transactions))).recover(handleErrors)
-  }
+  def getSubmissionSummary(stcId: String, submissionId: String): Action[AnyContent] =
+    entitled(stcId)(dashboardService.getSubmissionSummary(stcId, submissionId))
 
-  private def handleErrors: PartialFunction[Throwable, play.api.mvc.Result] = {
-    case e: Exception              => InternalServerError(Json.obj("error" -> e.getMessage))
-  }
-}
+  private def entitled(stcId: String)(
+    call: HeaderCarrier ?=> Future[EtmpTransactionSummaryResponse]
+  ): Action[AnyContent] =
+    stcEntitledAction(stcId).async { request =>
+      given HeaderCarrier = HeaderCarrierConverter.fromRequest(request)
+      call.map(response => Ok(Json.toJson(response))).recover(handleErrors)
+    }
+
+  // The detail is logged by the service; callers only get a generic message so ETMP internals are not exposed.
+  private def handleErrors: PartialFunction[Throwable, Result] =
+    case e: Exception =>
+      logger.error("Failed to retrieve transactions", e)
+      InternalServerError(Json.obj("error" -> "Unable to retrieve transactions"))

@@ -20,7 +20,7 @@ import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.stream.Materializer
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.{reset, verifyNoInteractions, when}
-import org.scalatest.BeforeAndAfterEach
+import org.scalatest.{BeforeAndAfterAll, BeforeAndAfterEach}
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -42,7 +42,7 @@ import uk.gov.hmrc.securitiestransferchargesearch.services.DashboardService
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.{ExecutionContext, Future}
 
-class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSugar with ScalaFutures with BeforeAndAfterEach {
+class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSugar with ScalaFutures with BeforeAndAfterEach with BeforeAndAfterAll {
 
   private implicit val system: ActorSystem = ActorSystem("DashboardControllerSpec")
   private implicit val materializer: Materializer = Materializer.matFromSystem
@@ -53,6 +53,11 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
     super.beforeEach()
     reset(mockDashboardService)
   }
+  override def afterAll(): Unit = {
+    system.terminate()
+    super.afterAll()
+  }
+
   private val cc = Helpers.stubControllerComponents()
   
   private val appConfig = new AppConfig(Configuration.from(Map(
@@ -123,7 +128,7 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
     }
 
     "return 200 OK when the caller holds several STC enrolments and the requested one is among them" in {
-      when(mockDashboardService.getRecentTransactions(any()))
+      when(mockDashboardService.getRecentTransactions(any())(using any()))
         .thenReturn(Future.successful(sampleResponse))
 
       // Every ordering of the enrolments must work, so try the requested ID in each position.
@@ -157,7 +162,7 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
 
     "getRecentTransactions" must {
       "return 200 OK and JSON when user is authorised and service returns data" in {
-        when(mockDashboardService.getRecentTransactions(any()))
+        when(mockDashboardService.getRecentTransactions(any())(using any()))
           .thenReturn(Future.successful(sampleResponse))
 
         val result: Future[Result] = controller.getRecentTransactions(stcId)(FakeRequest())
@@ -167,19 +172,19 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
       }
 
       "return 500 InternalServerError when service fails" in {
-        when(mockDashboardService.getRecentTransactions(any()))
+        when(mockDashboardService.getRecentTransactions(any())(using any()))
           .thenReturn(Future.failed(new RuntimeException("API Down")))
 
         val result: Future[Result] = controller.getRecentTransactions(stcId)(FakeRequest())
 
         status(result) shouldBe INTERNAL_SERVER_ERROR
-        (contentAsJson(result) \ "error").as[String] shouldBe "API Down"
+        (contentAsJson(result) \ "error").as[String] shouldBe "Unable to retrieve transactions"
       }
     }
 
     "getReadyToPayTransactions" must {
       "return 200 OK and JSON on success" in {
-        when(mockDashboardService.getReadyToPayTransactions(any()))
+        when(mockDashboardService.getReadyToPayTransactions(any())(using any()))
           .thenReturn(Future.successful(sampleResponse))
 
         val result = controller.getReadyToPayTransactions(stcId)(FakeRequest())
@@ -189,7 +194,7 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
 
     "getOverdueTransactions" must {
       "return 200 OK and JSON on success" in {
-        when(mockDashboardService.getOverdueTransactions(any()))
+        when(mockDashboardService.getOverdueTransactions(any())(using any()))
           .thenReturn(Future.successful(sampleResponse))
 
         val result = controller.getOverdueTransactions(stcId)(FakeRequest())
@@ -199,7 +204,7 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
 
     "getContingentTransactions" must {
       "return 200 OK and JSON on success" in {
-        when(mockDashboardService.getContingentTransactions(any()))
+        when(mockDashboardService.getContingentTransactions(any())(using any()))
           .thenReturn(Future.successful(sampleResponse))
 
         val result = controller.getContingentTransactions(stcId)(FakeRequest())
@@ -209,7 +214,7 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
 
     "getSubmissionSummary" must {
       "return 200 OK and JSON on success" in {
-        when(mockDashboardService.getSubmissionSummary(any(), any()))
+        when(mockDashboardService.getSubmissionSummary(any(), any())(using any()))
           .thenReturn(Future.successful(sampleResponse))
 
         val result = controller.getSubmissionSummary(stcId, testSubmissionId)(FakeRequest())
