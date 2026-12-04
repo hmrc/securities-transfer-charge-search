@@ -36,6 +36,18 @@ Every dashboard endpoint takes an `stcId` in the path. Callers are authorised by
 
 The check runs in `StcEntitledAction` before ETMP is called. The key and identifier name are configured under `auth.stc-enrolment.key` and `auth.stc-enrolment.identifier` in `application.conf`, and must stay in step with the front-end and submissions services.
 
+### Truncated responses
+
+ETMP limits how many records it returns. When there are too many it answers `206 Partial Content` with only the most recent records, and the body has the same shape as a `200`. This service passes that through, so callers get the data and can tell it is incomplete.
+
+| ETMP response | Response to the caller |
+|---------------|------------------------|
+| `200` | `200` with the ETMP body |
+| `206` (truncated) | `206` with the ETMP body |
+| Any other status, or a body that cannot be parsed | `500` with `{ "error": "Unable to retrieve transactions" }` |
+
+Callers must treat a `206` as success and should tell the user the results are not complete.
+
 ### License
 
 This code is open source software licensed under the [Apache 2.0 License]("http://www.apache.org/licenses/LICENSE-2.0.html").
