@@ -129,7 +129,7 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
 
     "return 200 OK when the caller holds several STC enrolments and the requested one is among them" in {
       when(mockDashboardService.getRecentTransactions(any())(using any()))
-        .thenReturn(Future.successful(sampleResponse))
+        .thenReturn(Future.successful(TransactionSummaryResult(sampleResponse, truncated = false)))
 
       // Every ordering of the enrolments must work, so try the requested ID in each position.
       Seq(Seq(stcId, "XASTC0000000001", "XASTC0000000002"), Seq("XASTC0000000001", stcId, "XASTC0000000002"), Seq("XASTC0000000001", "XASTC0000000002", stcId)).foreach { ids =>
@@ -163,7 +163,7 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
     "getRecentTransactions" must {
       "return 200 OK and JSON when user is authorised and service returns data" in {
         when(mockDashboardService.getRecentTransactions(any())(using any()))
-          .thenReturn(Future.successful(sampleResponse))
+          .thenReturn(Future.successful(TransactionSummaryResult(sampleResponse, truncated = false)))
 
         val result: Future[Result] = controller.getRecentTransactions(stcId)(FakeRequest())
 
@@ -182,10 +182,20 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
       }
     }
 
+    "return 206 Partial Content with the same body when ETMP truncated the response" in {
+      when(mockDashboardService.getRecentTransactions(any())(using any()))
+        .thenReturn(Future.successful(TransactionSummaryResult(sampleResponse, truncated = true)))
+
+      val result = controller.getRecentTransactions(stcId)(FakeRequest())
+
+      status(result) shouldBe PARTIAL_CONTENT
+      contentAsJson(result) shouldBe Json.toJson(sampleResponse)
+    }
+
     "getReadyToPayTransactions" must {
       "return 200 OK and JSON on success" in {
         when(mockDashboardService.getReadyToPayTransactions(any())(using any()))
-          .thenReturn(Future.successful(sampleResponse))
+          .thenReturn(Future.successful(TransactionSummaryResult(sampleResponse, truncated = false)))
 
         val result = controller.getReadyToPayTransactions(stcId)(FakeRequest())
         status(result) shouldBe OK
@@ -195,7 +205,7 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
     "getOverdueTransactions" must {
       "return 200 OK and JSON on success" in {
         when(mockDashboardService.getOverdueTransactions(any())(using any()))
-          .thenReturn(Future.successful(sampleResponse))
+          .thenReturn(Future.successful(TransactionSummaryResult(sampleResponse, truncated = false)))
 
         val result = controller.getOverdueTransactions(stcId)(FakeRequest())
         status(result) shouldBe OK
@@ -205,7 +215,7 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
     "getContingentTransactions" must {
       "return 200 OK and JSON on success" in {
         when(mockDashboardService.getContingentTransactions(any())(using any()))
-          .thenReturn(Future.successful(sampleResponse))
+          .thenReturn(Future.successful(TransactionSummaryResult(sampleResponse, truncated = false)))
 
         val result = controller.getContingentTransactions(stcId)(FakeRequest())
         status(result) shouldBe OK
@@ -215,7 +225,7 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
     "getSubmissionSummary" must {
       "return 200 OK and JSON on success" in {
         when(mockDashboardService.getSubmissionSummary(any(), any())(using any()))
-          .thenReturn(Future.successful(sampleResponse))
+          .thenReturn(Future.successful(TransactionSummaryResult(sampleResponse, truncated = false)))
 
         val result = controller.getSubmissionSummary(stcId, testSubmissionId)(FakeRequest())
         status(result) shouldBe OK

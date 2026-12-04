@@ -23,7 +23,7 @@ import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 import uk.gov.hmrc.play.http.HeaderCarrierConverter
 import uk.gov.hmrc.securitiestransferchargesearch.controllers.actions.StcEntitledAction
-import uk.gov.hmrc.securitiestransferchargesearch.models.EtmpTransactionSummaryResponse
+import uk.gov.hmrc.securitiestransferchargesearch.models.TransactionSummaryResult
 import uk.gov.hmrc.securitiestransferchargesearch.services.DashboardService
 
 import javax.inject.{Inject, Singleton}
@@ -52,11 +52,15 @@ class DashboardController @Inject()(
     entitled(stcId)(dashboardService.getSubmissionSummary(stcId, submissionId))
 
   private def entitled(stcId: String)(
-    call: HeaderCarrier ?=> Future[EtmpTransactionSummaryResponse]
+    call: HeaderCarrier ?=> Future[TransactionSummaryResult]
   ): Action[AnyContent] =
     stcEntitledAction(stcId).async { request =>
       given HeaderCarrier = HeaderCarrierConverter.fromRequest(request)
-      call.map(response => Ok(Json.toJson(response))).recover(handleErrors)
+      call.map { result =>
+        // 206 tells the caller ETMP truncated the data to the most recent records; the body is the same shape as a 200.
+        val status = if result.truncated then PartialContent else Ok
+        status(Json.toJson(result.response))
+      }.recover(handleErrors)
     }
 
   // The detail is logged by the service; callers only get a generic message so ETMP internals are not exposed.

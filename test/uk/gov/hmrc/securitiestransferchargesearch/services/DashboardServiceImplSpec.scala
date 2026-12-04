@@ -102,7 +102,7 @@ class DashboardServiceImplSpec
       stubEtmpResponse(p1 = "submissionDateRange", v1 = dateRange)
 
       val result = service.getRecentTransactions(stcId).futureValue
-      result.success.transactionsCount shouldBe 0
+      result.response.success.transactionsCount shouldBe 0
 
       wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction-summary/$stcId?p1=submissionDateRange&v1=$dateRange")))
     }
@@ -113,7 +113,7 @@ class DashboardServiceImplSpec
       stubEtmpResponse(p1 = "utrn", v1 = "unpaid")
 
       val result = service.getReadyToPayTransactions(stcId).futureValue
-      result.success.transactionsCount shouldBe 0
+      result.response.success.transactionsCount shouldBe 0
 
       wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction-summary/$stcId?p1=utrn&v1=unpaid")))
     }
@@ -124,7 +124,7 @@ class DashboardServiceImplSpec
       stubEtmpResponse(p1 = "utrn", v1 = "overdue")
 
       val result = service.getOverdueTransactions(stcId).futureValue
-      result.success.transactionsCount shouldBe 0
+      result.response.success.transactionsCount shouldBe 0
 
       wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction-summary/$stcId?p1=utrn&v1=overdue")))
     }
@@ -135,7 +135,7 @@ class DashboardServiceImplSpec
       stubEtmpResponse(p1 = "utrn", v1 = "contingent")
 
       val result = service.getContingentTransactions(stcId).futureValue
-      result.success.transactionsCount shouldBe 0
+      result.response.success.transactionsCount shouldBe 0
 
       wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction-summary/$stcId?p1=utrn&v1=contingent")))
     }
@@ -146,9 +146,26 @@ class DashboardServiceImplSpec
       stubEtmpResponse(p1 = "submissionId", v1 = "STC-123456789")
 
       val result = service.getSubmissionSummary(stcId, "STC-123456789").futureValue
-      result.success.transactionsCount shouldBe 0
+      result.response.success.transactionsCount shouldBe 0
 
       wireMockServer.verify(1, getRequestedFor(urlEqualTo(s"/RESTAdapter/stc/transaction-summary/$stcId?p1=submissionId&v1=STC-123456789")))
+    }
+
+    "mark the result as truncated when ETMP returns 206" in {
+      when(mockAppConfig.etmpBaseUrl).thenReturn(s"http://localhost:${wireMockServer.port()}")
+      stubFor(get(urlPathMatching(".*")).willReturn(aResponse().withStatus(PARTIAL_CONTENT).withBody(emptyEtmpResponse)))
+
+      val result = service.getReadyToPayTransactions(stcId).futureValue
+
+      result.truncated shouldBe true
+      result.response.success.transactionsCount shouldBe 0
+    }
+
+    "not mark the result as truncated when ETMP returns 200" in {
+      when(mockAppConfig.etmpBaseUrl).thenReturn(s"http://localhost:${wireMockServer.port()}")
+      stubEtmpResponse(p1 = "utrn", v1 = "unpaid")
+
+      service.getReadyToPayTransactions(stcId).futureValue.truncated shouldBe false
     }
 
     "fail when ETMP returns a non-200 response" in {
@@ -205,9 +222,9 @@ class DashboardServiceImplSpec
 
       val result = service.getReadyToPayTransactions(stcId).futureValue
 
-      result.success.transactionsCount shouldBe 1
-      result.success.transactionDetails.get.head.submissionId shouldBe "SUB123"
-      result.success.charges.get.head.chargeAmountTotal shouldBe 100.00
+      result.response.success.transactionsCount shouldBe 1
+      result.response.success.transactionDetails.get.head.submissionId shouldBe "SUB123"
+      result.response.success.charges.get.head.chargeAmountTotal shouldBe 100.00
     }
   }
 }

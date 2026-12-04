@@ -17,7 +17,7 @@
 package uk.gov.hmrc.securitiestransferchargesearch.services
 
 import play.api.Logging
-import play.api.http.Status.OK
+import play.api.http.Status.{OK, PARTIAL_CONTENT}
 import play.api.libs.json.*
 import uk.gov.hmrc.http.HttpReads.Implicits.*
 import uk.gov.hmrc.http.client.HttpClientV2
@@ -52,26 +52,26 @@ class DashboardServiceImpl @Inject()(
     ).map(_.format(etmpDateFormatter))
       .mkString("-")
 
-  override def getRecentTransactions(stcId: String)(using HeaderCarrier): Future[EtmpTransactionSummaryResponse] = {
+  override def getRecentTransactions(stcId: String)(using HeaderCarrier): Future[TransactionSummaryResult] = {
     callEtmpApi(stcId, p1 = submissionDateRange.toString, v1 = recentSubmissionsDateRange())
   }
 
-  override def getReadyToPayTransactions(stcId: String)(using HeaderCarrier): Future[EtmpTransactionSummaryResponse] = {
+  override def getReadyToPayTransactions(stcId: String)(using HeaderCarrier): Future[TransactionSummaryResult] = {
     callEtmpApi(stcId, p1 = utrn.toString, v1 = unpaid.toString)
   }
 
-  override def getOverdueTransactions(stcId: String)(using HeaderCarrier): Future[EtmpTransactionSummaryResponse] = {
+  override def getOverdueTransactions(stcId: String)(using HeaderCarrier): Future[TransactionSummaryResult] = {
     callEtmpApi(stcId, p1 = utrn.toString, v1 = overdue.toString)
   }
 
-  override def getContingentTransactions(stcId: String)(using HeaderCarrier): Future[EtmpTransactionSummaryResponse] = {
+  override def getContingentTransactions(stcId: String)(using HeaderCarrier): Future[TransactionSummaryResult] = {
     callEtmpApi(stcId, p1 = utrn.toString, v1 = contingent.toString)
   }
 
-  override def getSubmissionSummary(stcId: String, submissionId: String)(using HeaderCarrier): Future[EtmpTransactionSummaryResponse] =
+  override def getSubmissionSummary(stcId: String, submissionId: String)(using HeaderCarrier): Future[TransactionSummaryResult] =
     callEtmpApi(stcId, p1 = P1Parameters.submissionId.toString, v1 = submissionId)
 
-  private def callEtmpApi(stcId: String, p1: String, v1: String)(using HeaderCarrier): Future[EtmpTransactionSummaryResponse] = {
+  private def callEtmpApi(stcId: String, p1: String, v1: String)(using HeaderCarrier): Future[TransactionSummaryResult] = {
     val url = url"$baseUrl/RESTAdapter/stc/transaction-summary/$stcId?p1=$p1&v1=$v1"
 
     val correlationId = UUID.randomUUID().toString
@@ -88,11 +88,14 @@ class DashboardServiceImpl @Inject()(
       .setHeader(etmpHeaders*)
       .execute[HttpResponse]
       .flatMap {
-        case resp if resp.status == OK =>
+        case resp if resp.status == OK || resp.status == PARTIAL_CONTENT =>
           resp.json.validate[EtmpTransactionSummaryResponse] match {
-            case JsSuccess(value, _) => Future.successful(value)
+            case JsSuccess(value, _) =>
+              if resp.status == PARTIAL_CONTENT then
+                logger.warn("Dashboard service: ETMP returned 206, the response is truncated to the most recent records")
+              Future.successful(TransactionSummaryResult(value, truncated = resp.status == PARTIAL_CONTENT))
             case JsError(errors) =>
-              val error = s"Dashboard service: Received 200 from ETMP but could not parse the JSON: $errors"
+              val error = s"Dashboard service: Received ${resp.status} from ETMP but could not parse the JSON: $errors"
               logger.warn(error)
               Future.failed(new Exception(error))
           }

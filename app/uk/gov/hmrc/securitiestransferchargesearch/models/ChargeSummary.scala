@@ -88,3 +88,6 @@ case class EtmpTransactionSummaryResponse(success: EtmpSuccessResponse)
 object EtmpTransactionSummaryResponse {
   implicit val format: OFormat[EtmpTransactionSummaryResponse] = Json.format[EtmpTransactionSummaryResponse]
 }
+
+/** An ETMP response plus whether ETMP truncated it (HTTP 206: only the most recent records were returned). */
+case class TransactionSummaryResult(response: EtmpTransactionSummaryResponse, truncated: Boolean)
