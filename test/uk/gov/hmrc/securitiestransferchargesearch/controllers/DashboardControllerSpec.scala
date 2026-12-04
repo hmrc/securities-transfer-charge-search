@@ -109,7 +109,7 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
         .getRecentTransactions(stcId)(FakeRequest())
 
       status(result) shouldBe FORBIDDEN
-      (contentAsJson(result) \ "error").as[String] shouldBe "not entitled to the requested STC ID"
+      (contentAsJson(result) \ "error").as[String] shouldBe StcEntitledAction.NotEntitledMessage
       verifyNoInteractions(mockDashboardService)
     }
 
@@ -180,16 +180,16 @@ class DashboardControllerSpec extends AnyWordSpec with Matchers with MockitoSuga
         status(result) shouldBe INTERNAL_SERVER_ERROR
         (contentAsJson(result) \ "error").as[String] shouldBe "Unable to retrieve transactions"
       }
-    }
 
-    "return 206 Partial Content with the same body when ETMP truncated the response" in {
-      when(mockDashboardService.getRecentTransactions(any())(using any()))
-        .thenReturn(Future.successful(TransactionSummaryResult(sampleResponse, truncated = true)))
+      "return 206 Partial Content with the same body when ETMP truncated the response" in {
+        when(mockDashboardService.getRecentTransactions(any())(using any()))
+          .thenReturn(Future.successful(TransactionSummaryResult(sampleResponse, truncated = true)))
 
-      val result = controller.getRecentTransactions(stcId)(FakeRequest())
+        val result = controller.getRecentTransactions(stcId)(FakeRequest())
 
-      status(result) shouldBe PARTIAL_CONTENT
-      contentAsJson(result) shouldBe Json.toJson(sampleResponse)
+        status(result) shouldBe PARTIAL_CONTENT
+        contentAsJson(result) shouldBe Json.toJson(sampleResponse)
+      }
     }
 
     "getReadyToPayTransactions" must {

@@ -19,6 +19,7 @@ package uk.gov.hmrc.securitiestransferchargesearch.controllers.actions
 import play.api.Logging
 import play.api.libs.json.Json
 import play.api.mvc.*
+import play.api.routing.Router
 import uk.gov.hmrc.auth.core.retrieve.v2.Retrievals
 import uk.gov.hmrc.auth.core.{AuthConnector, AuthorisationException, AuthorisedFunctions, Enrolments}
 import uk.gov.hmrc.http.HeaderCarrier
@@ -56,8 +57,10 @@ class StcEntitledAction @Inject()(
         authorised().retrieve(Retrievals.allEnrolments) { enrolments =>
           if isEntitled(enrolments, stcId) then block(request)
           else
-            logger.warn("Caller is not entitled to the requested STC ID")
-            Future.successful(Results.Forbidden(Json.obj("error" -> "not entitled to the requested STC ID")))
+            // The endpoint name, not the path, so the STC ID is not written to the logs.
+            val endpoint = request.attrs.get(Router.Attrs.HandlerDef).map(_.method).getOrElse("unknown")
+            logger.warn(s"Caller is not entitled to the requested STC ID (endpoint: $endpoint)")
+            Future.successful(Results.Forbidden(Json.obj("error" -> StcEntitledAction.NotEntitledMessage)))
         }.recover { case _: AuthorisationException =>
           Results.Unauthorized(Json.obj("error" -> "User is not authorised"))
         }
@@ -69,3 +72,6 @@ class StcEntitledAction @Inject()(
         enrolment.isActivated &&
         enrolment.getIdentifier(appConfig.stcEnrolmentIdentifier).exists(_.value == stcId)
     }
+
+object StcEntitledAction:
+  val NotEntitledMessage: String = "not entitled to the requested STC ID"

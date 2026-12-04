@@ -17,7 +17,7 @@
 package uk.gov.hmrc.securitiestransferchargesearch.controllers
 
 import play.api.Logging
-import play.api.libs.json.{Json, Writes}
+import play.api.libs.json.Json
 import play.api.mvc.{Action, AnyContent, ControllerComponents, Result}
 import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController

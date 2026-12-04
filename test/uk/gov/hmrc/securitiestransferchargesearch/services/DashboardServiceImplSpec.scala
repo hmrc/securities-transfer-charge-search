@@ -168,7 +168,7 @@ class DashboardServiceImplSpec
       service.getReadyToPayTransactions(stcId).futureValue.truncated shouldBe false
     }
 
-    "fail when ETMP returns a non-200 response" in {
+    "fail when ETMP returns a status other than 200 or 206" in {
       when(mockAppConfig.etmpBaseUrl).thenReturn(s"http://localhost:${wireMockServer.port()}")
       stubFor(get(urlPathMatching(".*")).willReturn(aResponse().withStatus(INTERNAL_SERVER_ERROR)))
 
